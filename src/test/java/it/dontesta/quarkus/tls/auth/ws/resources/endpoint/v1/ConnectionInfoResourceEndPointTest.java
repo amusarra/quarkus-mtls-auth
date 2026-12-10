@@ -91,7 +91,7 @@ class ConnectionInfoResourceEndPointTest {
         .body("httpProtocol", equalTo("HTTP_1_1"))
         .body("userAgent", anything())
         .body("protocol", equalTo("TLSv1.3"))
-        .body("client.certCommonName", equalTo("D54FF113-A0C4-4A67-A6DE-B8DEE24A5095"));
+        .body("client.certCommonName", equalTo("7BF80D48-B92C-45EB-80F0-363D1CCA6E4C"));
   }
 
   @Test
