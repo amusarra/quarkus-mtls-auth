@@ -42,7 +42,7 @@ flowchart
             UserIdResourceEndPoint["User Identity Resource End Point"]
         end
     end
-    
+
     subgraph CertsManager ["Certificates Manager Tools"]
         CertsManagerScript["Certs Manager Script"]
         DeviceIdGenerator["Device ID Generator"]
@@ -88,7 +88,7 @@ The project is structured into several key directories and files:
 
 #### 1. **TLS Configuration**
 
-The TLS settings are managed through the Quarkus framework, leveraging the `application.properties` file located in `src/main/resources/`. This file specifies the server's certificate, the required client certificate for mTLS, and other TLS-related settings.
+The TLS settings are managed through the Quarkus framework, leveraging the `application.properties` file located in `src/main/resources/`. This file specifies the server's certificate, the required client certificate for mTLS, enforces `TLSv1.3` (`quarkus.tls.https.protocols=TLSv1.3`), and integrates with Java 25's `SunJSSE` provider to support post-quantum hybrid key exchange (`X25519MLKEM768`).
 
 #### 2. **Resource Endpoints**
 
@@ -96,7 +96,7 @@ The application exposes REST endpoints defined in the `it.dontesta.quarkus.tls.a
 
 #### 3. **Security Configuration**
 
-Security settings are handled through Quarkus security extensions. The project defines custom security augmentors in the `it.dontesta.quarkus.tls.auth.ws.security.identity` package to extract roles and attributes from the client certificate. These augmentors help in enforcing security policies based on the certificate details.
+Security settings are handled through Quarkus security extensions. The project defines custom security augmentors in the `it.dontesta.quarkus.tls.auth.ws.security.identity` package to extract roles and attributes from the client certificate. These augmentors help in enforcing security policies based on the certificate details. Additionally, HTTP security response headers (`Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options`, and `Referrer-Policy`) are configured in `src/main/resources/application.properties`.
 
 #### 4. **Certificate Management**
 
@@ -122,7 +122,7 @@ Unit and integration tests are located in `src/test/java/`. These tests ensure t
 
 This architecture document outlines the high-level structure and components of the `tls-mutual-auth` project. By understanding the key elements and their interactions, developers can navigate the codebase effectively and contribute to the project with a clear understanding of how mTLS is implemented and managed within a Quarkus application.
 
-This project uses Quarkus, the Supersonic Subatomic Java Framework.
+This project uses Quarkus (currently `4.0.2`), the Supersonic Subatomic Java Framework.
 
 If you want to learn more about Quarkus, please visit its website: <https://quarkus.io/>.
 
@@ -130,12 +130,12 @@ If you want to learn more about Quarkus, please visit its website: <https://quar
 
 To build this project successfully, you need the following requirements:
 
-- **Java Development Kit (JDK) 21**  
-  The project is based on Quarkus and requires at least JDK 21. You can use [Eclipse Temurin](https://adoptium.net/) or [OpenJDK](https://openjdk.org/).
-- **Maven 3.9.x**  
-  The build is managed with Maven. Make sure you have Maven 3.9.x installed. You can use the included `mvnw` wrapper if you don't want to install Maven globally.
-- **OpenSSL >= 3.0.7**  
-  Some build steps (especially certificate generation and native builds) require OpenSSL version 3.0.7 or newer.  
+- **Java Development Kit (JDK) 25**  
+  The project is compiled for Java 25 (`<maven.compiler.release>25</maven.compiler.release>`) to leverage native TLS 1.3 post-quantum hybrid key exchange (`X25519MLKEM768`). It is verified with **Amazon Corretto 25** (`Corretto-25.0.5.1.2 (build 25.0.5.1+2-LTS)`). You can use [Amazon Corretto](https://aws.amazon.com/corretto/), [Eclipse Temurin](https://adoptium.net/), or [OpenJDK](https://openjdk.org/).
+- **Maven 3.9.x / 3.10.x**  
+  The build is managed with Maven. You can use the included `./mvnw` wrapper (Maven Wrapper `3.3.4`), which automatically provisions Apache Maven `3.10.3` if you don't want to install Maven globally.
+- **OpenSSL >= 3.0.7 (>= 3.5 for PQC verification)**  
+  Certificate generation and native builds require OpenSSL version `3.0.7` or newer. To verify the post-quantum hybrid key exchange (`X25519MLKEM768`) via `openssl s_client`, OpenSSL `3.5` or newer (tested with `OpenSSL 4.1.1`) is required.  
   You can check your version with:
 
   ```shell
@@ -262,6 +262,310 @@ The application will be available on `https://localhost:8443`.
 Remember to accept the self-signed certificate in your browser or API client.
 
 For more details on available tags and usage, visit [Docker Hub](https://hub.docker.com/r/amusarra/quarkus-mtls-auth).
+
+## Post-Quantum Hybrid Key Exchange (X25519MLKEM768)
+
+The project has been upgraded to **Quarkus 4.0.2** and **Java 25** to add out-of-the-box support for **Post-Quantum Hybrid Key Exchange (`X25519MLKEM768`)** in TLS 1.3.
+
+Because `quarkus-tls-registry` delegates TLS handshakes to the JDK `SunJSSE` provider and `src/main/resources/application.properties` enforces `quarkus.tls.https.protocols=TLSv1.3`, the server automatically advertises and prefers `X25519MLKEM768` (combining classical `X25519` ECDHE with NIST-standardized `ML-KEM-768`) without requiring application code changes. This protects mTLS traffic against "Harvest Now, Decrypt Later" (HNDL) threats while maintaining interoperability with classical TLS 1.3 clients.
+
+Additional platform and security updates included alongside this upgrade:
+
+- **Java 25 Target:** Updated `pom.xml` (`<maven.compiler.release>25</maven.compiler.release>`).
+- **Quarkus 4.0.2 & Maven Wrapper 3.10.3:** Upgraded `quarkus.platform.version` to `4.0.2` (with `quarkus-junit` / `quarkus-junit-mockito`) and updated `./mvnw` to Maven Wrapper `3.3.4` (`Apache Maven 3.10.3`).
+- **HTTP Security Headers:** Added `Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options`, and `Referrer-Policy` headers in `src/main/resources/application.properties`.
+
+For architectural context and practical guidance on migrating enterprise Java applications toward post-quantum cryptography, see Markus Eisele's article [Enterprise Java Post-Quantum Migration](https://www.the-main-thread.com/p/enterprise-java-post-quantum-migration) on *The Main Thread*.
+
+### Verifying Post-Quantum Key Exchange Support
+
+1. **Verify the Java 25 runtime and default TLS named groups:**
+
+   ```shell
+   java -version
+   ```
+
+   Expected output:
+
+   ```text
+   openjdk version "25.0.5.1" 2026-11-17 LTS
+   OpenJDK Runtime Environment Corretto-25.0.5.1.2 (build 25.0.5.1+2-LTS)
+   OpenJDK 64-Bit Server VM Corretto-25.0.5.1.2 (build 25.0.5.1+2-LTS, mixed mode, sharing)
+   ```
+
+   You can inspect the `SunJCE` / `SUN` post-quantum algorithms (`ML-KEM`, `ML-DSA`) and confirm that `X25519MLKEM768` is the top default TLS named group:
+
+   ```shell
+   java -XshowSettings:security:providers -version 2>&1 | grep -E "ML-KEM|ML-DSA|X25519"
+   ```
+
+   ```shell
+   jshell --execution local - <<'EOF'
+   var ctx = javax.net.ssl.SSLContext.getInstance("TLS");
+   ctx.init(null, null, null);
+   System.out.println(java.util.Arrays.toString(ctx.getDefaultSSLParameters().getNamedGroups()));
+   /exit
+   EOF
+   ```
+
+   Expected named groups output:
+
+   ```text
+   [X25519MLKEM768, x25519, secp256r1, secp384r1, secp521r1, x448, ffdhe2048, ffdhe3072, ffdhe4096, ffdhe6144, ffdhe8192]
+   ```
+
+2. **Verify OpenSSL client support for `X25519MLKEM768` (OpenSSL >= 3.5):**
+
+   ```shell
+   openssl list -kem-algorithms | grep -i mlkem
+   ```
+
+3. **Verify live mTLS handshake negotiation with `X25519MLKEM768`:**
+
+   Start the Quarkus application (packaged or in dev mode) with JSSE handshake logging enabled if you also want server-side trace output:
+
+   ```shell
+   java -Djavax.net.debug=ssl:handshake -jar target/quarkus-app/quarkus-run.jar
+   ```
+
+   Extract a PEM client certificate and key from the test PKCS#12 keystore (for example `src/test/resources/certs/client_cert.p12`) and connect with `openssl s_client` requesting `X25519MLKEM768`:
+
+   ```shell
+   openssl pkcs12 -in src/test/resources/certs/client_cert.p12 \
+     -passin pass:ci3HK6o6/ntpgWps -nodes -nokeys -out /tmp/client_cert.pem
+   openssl pkcs12 -in src/test/resources/certs/client_cert.p12 \
+     -passin pass:ci3HK6o6/ntpgWps -nodes -nocerts -out /tmp/client_key.pem
+
+   echo "Q" | openssl s_client -connect localhost:8443 -servername localhost -tls1_3 \
+     -groups X25519MLKEM768 \
+     -cert /tmp/client_cert.pem \
+     -key /tmp/client_key.pem \
+     -CAfile src/main/resources/certs/ca_cert.pem \
+     -brief
+   ```
+
+   Expected client output:
+
+   ```text
+   CONNECTION ESTABLISHED
+   Protocol version: TLSv1.3
+   Ciphersuite: TLS_AES_256_GCM_SHA384
+   ...
+   Verification: OK
+   Negotiated TLS1.3 group: X25519MLKEM768
+   ```
+
+   On the server side (with `-Djavax.net.debug=ssl:handshake`), the TLS handshake debug output confirms `Negotiated protocol version: TLSv1.3` and `"key_share (51)"` with `"named group": X25519MLKEM768`. Remove the temporary PEM files when done (`rm -f /tmp/client_cert.pem /tmp/client_key.pem`).
+
+## Post-Quantum Hybrid Key Exchange Overhead & Benchmark
+
+While switching to `X25519MLKEM768` requires no application code changes, hybrid post-quantum key exchange introduces larger `key_share` extensions during the TLS 1.3 handshake (`1,184 bytes` for the `ML-KEM-768` encapsulation key and `1,088 bytes` for the ciphertext, in addition to the 32-byte `X25519` key). Below are the commands and measured results comparing classical `X25519` against hybrid `X25519MLKEM768` on **Amazon Corretto 25** (`Corretto-25.0.5.1.2 (build 25.0.5.1+2-LTS)`), **Quarkus 4.0.2**, and **OpenSSL 4.1.1**.
+
+### 1. Handshake Message Size (`ClientHello` / `ServerHello`)
+
+Ensure the application is running (for example `java -jar target/quarkus-app/quarkus-run.jar`) and the temporary client PEM files (`/tmp/client_cert.pem` and `/tmp/client_key.pem`) have been extracted as shown above. You can inspect the exact TLS 1.3 handshake message sizes with `openssl s_client -msg`:
+
+```shell
+for grp in X25519 X25519MLKEM768; do
+  echo "=== GROUP: $grp ==="
+  echo "Q" | openssl s_client -connect localhost:8443 -servername localhost -tls1_3 \
+    -groups "$grp" \
+    -cert /tmp/client_cert.pem \
+    -key /tmp/client_key.pem \
+    -CAfile src/main/resources/certs/ca_cert.pem \
+    -msg 2>&1 | grep -E "^(>>>|<<<) TLS 1\.[023], Handshake \[length"
+done
+```
+
+Measured handshake message sizes:
+
+| Handshake Message | `X25519` (Classical) | `X25519MLKEM768` (Hybrid PQC) | Delta |
+|---|---|---|---|
+| `ClientHello` | `248 bytes` (`0x00f8`) | `1,432 bytes` (`0x0598`) | `+1,184 bytes` (~5.8x) |
+| `ServerHello` | `122 bytes` (`0x007a`) | `1,210 bytes` (`0x04ba`) | `+1,088 bytes` (~9.9x) |
+| `EncryptedExtensions` | `34 bytes` (`0x0022`) | `34 bytes` (`0x0022`) | `0 bytes` |
+| `CertificateRequest` (mTLS CA list) | `16,439 bytes` (`0x4037`) | `16,439 bytes` (`0x4037`) | `0 bytes` |
+| Server `Certificate` / `CertificateVerify` / `Finished` | `973` / `264` / `52 bytes` | `973` / `264` / `52 bytes` | `0 bytes` |
+| Client `Certificate` / `CertificateVerify` / `Finished` | `2,247` / `264` / `52 bytes` | `2,247` / `264` / `52 bytes` | `0 bytes` |
+
+**Key takeaways:**
+
+- The total wire overhead is **`+2,272 bytes`** per full handshake (`+1,184 bytes` in `ClientHello` + `+1,088 bytes` in `ServerHello`).
+- A `1,432-byte` `ClientHello` (plus 5-byte TLS record header and TCP/IP headers) sits close to the standard `1,500-byte` Ethernet MTU and can span two TCP segments when TCP options are present, while still completing in 1-RTT.
+- In this mTLS configuration, the `CertificateRequest` message (`16,439 bytes`, driven by the Italian TSL-IT CA bundle configured in `quarkus.tls.https.trust-store.pem.certs`) dominates the overall handshake size far more than the `X25519MLKEM768` key share.
+
+### 2. Latency and Concurrency Benchmark (200 requests, 8 workers, `--no-sessionid`)
+
+To measure worst-case TLS handshake overhead without session resumption, run **200 HTTPS mTLS requests** across **8 concurrent workers** with `--no-sessionid` (forcing a full TLS 1.3 handshake on every request) against `/api/v1/connection-info/info`.
+
+> 🛎️ **_NOTE (macOS):_** The built-in `/usr/bin/curl` on macOS links against LibreSSL and does not support `X25519MLKEM768`. Use a `curl` build linked against OpenSSL `>= 3.5` (for example `/opt/homebrew/opt/curl/bin/curl` with `OpenSSL/4.1.1`). Add `--noproxy "*"` if `https_proxy` is set in your shell environment.
+
+```shell
+CURL_BIN="/opt/homebrew/opt/curl/bin/curl" # or "curl" on Linux with OpenSSL >= 3.5
+
+# Warm-up (20 requests per group)
+for grp in X25519 X25519MLKEM768; do
+  seq 1 20 | xargs -P 8 -I {} "$CURL_BIN" --noproxy "*" -s -o /dev/null \
+    --tlsv1.3 --curves "$grp" --no-sessionid \
+    --cert /tmp/client_cert.pem --key /tmp/client_key.pem \
+    --cacert src/main/resources/certs/ca_cert.pem \
+    https://localhost:8443/api/v1/connection-info/info
+done
+
+# Benchmark: 200 requests, 8 concurrent workers, full handshake per request (--no-sessionid)
+for grp in X25519 X25519MLKEM768; do
+  echo "=== BENCHMARK: $grp ==="
+  OUT_FILE="/tmp/bench_${grp}.txt"
+  rm -f "$OUT_FILE"
+  START_NS=$(python3 -c 'import time; print(time.perf_counter_ns())')
+  seq 1 200 | xargs -P 8 -I {} "$CURL_BIN" --noproxy "*" -s -o /dev/null \
+    -w "%{http_code} %{time_connect} %{time_appconnect} %{time_total}\n" \
+    --tlsv1.3 --curves "$grp" --no-sessionid \
+    --cert /tmp/client_cert.pem --key /tmp/client_key.pem \
+    --cacert src/main/resources/certs/ca_cert.pem \
+    https://localhost:8443/api/v1/connection-info/info >> "$OUT_FILE"
+  END_NS=$(python3 -c 'import time; print(time.perf_counter_ns())')
+  python3 - "$OUT_FILE" "$START_NS" "$END_NS" <<'PY'
+import sys, statistics
+path, s, e = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+wall_s = (e - s) / 1e9
+rows = [line.strip().split() for line in open(path) if line.strip()]
+ok = [r for r in rows if r[0] == "200"]
+hs_ms = [(float(r[2]) - float(r[1])) * 1000 for r in ok]
+tot_ms = [float(r[3]) * 1000 for r in ok]
+pct = lambda v, p: sorted(v)[min(len(v) - 1, int(round((p / 100.0) * (len(v) - 1))))]
+print(f"Status 200: {len(ok)}/{len(rows)}")
+print(f"Wall time: {wall_s:.3f} s | Throughput: {len(ok)/wall_s:.2f} req/s")
+print(f"TLS handshake (ms) -> avg: {statistics.mean(hs_ms):.2f}, p50: {pct(hs_ms, 50):.2f}, p95: {pct(hs_ms, 95):.2f}, max: {max(hs_ms):.2f}")
+print(f"Total request (ms) -> avg: {statistics.mean(tot_ms):.2f}, p50: {pct(tot_ms, 50):.2f}, p95: {pct(tot_ms, 95):.2f}, max: {max(tot_ms):.2f}")
+PY
+  rm -f "$OUT_FILE"
+done
+```
+
+Measured local benchmark results (`200/200` HTTP `200 OK` responses, `8` concurrent workers, `--no-sessionid`):
+
+| Metric | `X25519` (Classical) | `X25519MLKEM768` (Hybrid PQC) |
+|---|---|---|
+| Wall Time (200 full handshakes) | `1.390 s` | `1.532 s` |
+| Throughput | `143.92 req/s` | `130.54 req/s` |
+| TLS Handshake Latency (`avg` / `p50` / `p95` / `max`) | `19.31` / `18.61` / `28.68` / `35.14 ms` | `24.27` / `23.12` / `36.75` / `45.93 ms` |
+| Total Request Latency (`avg` / `p50` / `p95` / `max`) | `28.52` / `28.08` / `40.34` / `45.38 ms` | `34.60` / `32.59` / `49.27` / `64.03 ms` |
+
+**Key takeaways:**
+
+- In this worst-case test without TLS session resumption (`--no-sessionid`, forcing a full mTLS + TLS 1.3 handshake on all 200 requests), `X25519MLKEM768` adds **`+4.51 ms` at p50** (`+4.96 ms` on average) to the TLS handshake (`23.12 ms` vs. `18.61 ms` p50), corresponding to a **`~9.3%` throughput difference** (`130.54` vs. `143.92 req/s`) and `+0.142 s` total wall time.
+- In production workloads using HTTP/2 multiplexing or TLS 1.3 session resumption, both the `+2,272-byte` key share payload and the `~4.5 ms` handshake overhead are amortized across requests, making `X25519MLKEM768` practical with minimal impact on application latency.
+
+### 3. TLS 1.3 Session Resumption Test & Benchmark
+
+In TLS 1.3, `NewSessionTicket` allows clients to resume an authenticated mTLS session on subsequent TCP connections without repeating the server `CertificateRequest` (`16,439 bytes`), `Certificate` chains, or `CertificateVerify` signatures, while still preserving forward secrecy via `X25519MLKEM768` PSK+DHE key exchange.
+
+#### Verify Session Ticket Issuance and Resumption with `openssl s_client`
+
+Notice the brief `sleep 0.5` before closing `stdin` (`Q`): in TLS 1.3, the server sends `NewSessionTicket` asynchronously *after* the `Finished` message, so closing `stdin` immediately can exit before OpenSSL saves the ticket.
+
+```shell
+# 1. Perform initial full mTLS handshake and save the TLS 1.3 session ticket
+(sleep 0.5; echo "Q") | openssl s_client -connect localhost:8443 -servername localhost -tls1_3 \
+  -groups X25519MLKEM768 \
+  -cert /tmp/client_cert.pem \
+  -key /tmp/client_key.pem \
+  -CAfile src/main/resources/certs/ca_cert.pem \
+  -sess_out /tmp/tls_sess.pem -brief
+
+# 2. Resume the session and inspect handshake messages
+(sleep 0.5; echo "Q") | openssl s_client -connect localhost:8443 -servername localhost -tls1_3 \
+  -groups X25519MLKEM768 \
+  -cert /tmp/client_cert.pem \
+  -key /tmp/client_key.pem \
+  -CAfile src/main/resources/certs/ca_cert.pem \
+  -sess_in /tmp/tls_sess.pem -msg 2>&1 | grep -E "^(>>>|<<<) TLS 1\.[023], Handshake \[length|Reused"
+```
+
+Expected resumed handshake output:
+
+```text
+>>> TLS 1.3, Handshake [length 0dc6], ClientHello
+<<< TLS 1.3, Handshake [length 04c0], ServerHello
+<<< TLS 1.3, Handshake [length 0022], EncryptedExtensions
+<<< TLS 1.3, Handshake [length 0034], Finished
+>>> TLS 1.3, Handshake [length 0034], Finished
+Reused, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384
+<<< TLS 1.3, Handshake [length 0801], NewSessionTicket
+```
+
+As shown above, `CertificateRequest` (`16,439 bytes`), both `Certificate` messages, and both `CertificateVerify` signatures are skipped completely.
+
+#### Compare `no-sessionid` vs. Session Resumption (200 requests, 8 parallel transfers)
+
+Because `xargs` spawns 200 separate `curl` processes (each starting with an empty TLS session cache), testing session resumption requires a single `curl` process using `-Z --parallel-max 8` and `-K` with `--http1.1` + `Connection: close` (which forces a fresh TCP connection and TLS handshake per request while sharing the in-process OpenSSL session cache):
+
+```shell
+CURL_BIN="/opt/homebrew/opt/curl/bin/curl" # or "curl" on Linux with OpenSSL >= 3.5
+
+for mode in "NO_RESUMPTION:--no-sessionid" "WITH_RESUMPTION:"; do
+  label="${mode%%:*}"
+  flag="${mode#*:}"
+  for grp in X25519 X25519MLKEM768; do
+    python3 - "$grp" "$flag" <<'PY' > /tmp/curl_200.cfg
+import sys
+grp, flag = sys.argv[1], sys.argv[2]
+for i in range(200):
+    if i > 0:
+        print("next")
+    print('url = "https://localhost:8443/api/v1/connection-info/info"')
+    print('output = "/dev/null"')
+    print('write-out = "%{http_code} %{time_connect} %{time_appconnect} %{time_total}\\n"')
+    print('noproxy = "*"')
+    print('http1.1')
+    print('header = "Connection: close"')
+    print('tlsv1.3')
+    print(f'curves = "{grp}"')
+    if flag == "--no-sessionid":
+        print('no-sessionid')
+    print('cert = "/tmp/client_cert.pem"')
+    print('key = "/tmp/client_key.pem"')
+    print('cacert = "src/main/resources/certs/ca_cert.pem"')
+PY
+    echo "=== $label | $grp ==="
+    OUT_FILE="/tmp/bench_${label}_${grp}.txt"
+    START_NS=$(python3 -c 'import time; print(time.perf_counter_ns())')
+    "$CURL_BIN" -s -Z --parallel-max 8 -K /tmp/curl_200.cfg > "$OUT_FILE"
+    END_NS=$(python3 -c 'import time; print(time.perf_counter_ns())')
+    python3 - "$OUT_FILE" "$START_NS" "$END_NS" <<'PY'
+import sys, statistics
+path, s, e = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+wall_s = (e - s) / 1e9
+rows = [line.strip().split() for line in open(path) if line.strip()]
+ok = [r for r in rows if r[0] == "200"]
+hs_ms = [(float(r[2]) - float(r[1])) * 1000 for r in ok]
+tot_ms = [float(r[3]) * 1000 for r in ok]
+pct = lambda v, p: sorted(v)[min(len(v) - 1, int(round((p / 100.0) * (len(v) - 1))))]
+print(f"Status 200: {len(ok)}/{len(rows)}")
+print(f"Wall time: {wall_s:.3f} s | Throughput: {len(ok)/wall_s:.2f} req/s")
+print(f"TLS handshake (ms) -> avg: {statistics.mean(hs_ms):.2f}, p50: {pct(hs_ms, 50):.2f}, p95: {pct(hs_ms, 95):.2f}, max: {max(hs_ms):.2f}")
+print(f"Total request (ms) -> avg: {statistics.mean(tot_ms):.2f}, p50: {pct(tot_ms, 50):.2f}, p95: {pct(tot_ms, 95):.2f}, max: {max(tot_ms):.2f}")
+PY
+    rm -f "$OUT_FILE" /tmp/curl_200.cfg
+  done
+done
+```
+
+Measured local results (`200/200` HTTP `200 OK`, `8` parallel transfers, fresh TCP connection per request via HTTP/1.1 `Connection: close`):
+
+| Mode & Group | Wall Time | Throughput | TLS Handshake (`avg` / `p50` / `p95` / `max`) | Total Request (`avg` / `p50` / `p95` / `max`) |
+|---|---|---|---|---|
+| `NO_RESUMPTION` — `X25519` | `0.590 s` | `339.22 req/s` | `8.71` / `8.56` / `13.36` / `13.85 ms` | `16.45` / `16.47` / `17.34` / `28.48 ms` |
+| `NO_RESUMPTION` — `X25519MLKEM768` | `0.601 s` | `332.68 req/s` | `9.05` / `8.67` / `13.81` / `14.60 ms` | `17.10` / `17.15` / `18.82` / `30.36 ms` |
+| `WITH_RESUMPTION` — `X25519` | `0.498 s` | `401.66 req/s` | `5.99` / `6.13` / `10.20` / `13.75 ms` | `13.36` / `13.17` / `13.96` / `18.40 ms` |
+| `WITH_RESUMPTION` — `X25519MLKEM768` | `0.515 s` | `388.10 req/s` | `6.37` / `6.46` / `10.62` / `14.58 ms` | `14.07` / `13.93` / `14.69` / `23.36 ms` |
+
+**Key takeaways:**
+
+- Enabling TLS 1.3 session resumption reduces median TLS handshake latency by **`~28%` for `X25519`** (`8.56 ms` → `6.13 ms`) and **`~25%` for `X25519MLKEM768`** (`8.67 ms` → `6.46 ms`), while boosting throughput (`339.22` → `401.66 req/s` for `X25519`, `332.68` → `388.10 req/s` for `X25519MLKEM768`), because mTLS certificate chains and signature verifications are bypassed after the initial handshake.
+- Under session resumption, `X25519MLKEM768` and `X25519` perform within **`0.33 ms` at p50** (`6.46 ms` vs. `6.13 ms`, and `0.38 ms` on average), demonstrating that hybrid post-quantum key exchange with forward secrecy adds negligible overhead in real-world mTLS deployments.
+- Remember to remove temporary files when finished (`rm -f /tmp/client_cert.pem /tmp/client_key.pem /tmp/tls_sess.pem`).
 
 ## Related Guides
 
