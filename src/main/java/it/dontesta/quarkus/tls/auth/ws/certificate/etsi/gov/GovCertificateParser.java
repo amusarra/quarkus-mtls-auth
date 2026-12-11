@@ -29,9 +29,6 @@ import java.util.Optional;
 import java.util.stream.IntStream;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
-import javax.xml.xpath.XPath;
-import javax.xml.xpath.XPathConstants;
-import javax.xml.xpath.XPathFactory;
 import org.bouncycastle.util.io.pem.PemObject;
 import org.bouncycastle.util.io.pem.PemReader;
 import org.bouncycastle.util.io.pem.PemWriter;
@@ -127,36 +124,28 @@ public class GovCertificateParser {
 
       DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
       factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+      factory.setNamespaceAware(true);
 
       DocumentBuilder builder = factory.newDocumentBuilder();
       InputStream xmlStream = new ByteArrayInputStream(xmlContent.getBytes());
       Document doc = builder.parse(xmlStream);
       doc.getDocumentElement().normalize();
 
-      XPathFactory xPathFactory = XPathFactory.newInstance();
-      XPath xPath = xPathFactory.newXPath();
-
-      // XPath expression to get all ServiceInformation elements with the specified attributes
-      // (ServiceTypeIdentifier and ServiceStatus). The ServiceTypeIdentifier
-      // http://uri.etsi.org/TrstSvc/Svctype/IdV corresponds to the eIDAS IdV (Identity Validation
-      // Service) service using to validate the identity of a person or organization.
-      // The ServiceStatus in the TrustServiceStatusList (TSL) are defined in the ETSI TS 119 612.
-      // The value http://uri.etsi.org/TrstSvc/TrustedList/Svcstatus/recognisedatnationallevel means
-      // that the service is recognized at the national level.
-      String expression =
-          "//ServiceInformation[ServiceTypeIdentifier='http://uri.etsi.org/TrstSvc/Svctype/IdV' and ServiceStatus='http://uri.etsi.org/TrstSvc/TrustedList/Svcstatus/recognisedatnationallevel']";
-
-      NodeList serviceTypeNodes =
-          (NodeList) xPath.evaluate(expression, doc, XPathConstants.NODESET);
-
-      // Iterate over the ServiceInformation elements and extract the X509Certificate elements
-      // containing the certificates in Base64 format and save them as PEM files.
-      IntStream.range(0, serviceTypeNodes.getLength()).mapToObj(serviceTypeNodes::item)
-          .filter(node -> node.getNodeType() == Node.ELEMENT_NODE).map(GovCertificateParser::apply)
-          .map(serviceInfoElement -> serviceInfoElement.getElementsByTagName("X509Certificate")
-              .item(0))
-          .filter(certNode -> certNode != null && certNode.getNodeType() == Node.ELEMENT_NODE)
-          .forEach(certNode -> saveCertificateAsPem(certNode.getTextContent().trim(),
+      // These identifiers select eIDAS identity-validation services recognized nationally.
+      NodeList serviceInformationNodes = doc.getElementsByTagName("*");
+      IntStream.range(0, serviceInformationNodes.getLength())
+          .mapToObj(serviceInformationNodes::item)
+          .filter(node -> node.getNodeType() == Node.ELEMENT_NODE)
+          .filter(node -> hasLocalName(node, "ServiceInformation"))
+          .map(GovCertificateParser::apply)
+          .filter(serviceInfoElement ->
+              "http://uri.etsi.org/TrstSvc/Svctype/IdV".equals(
+                  getChildText(serviceInfoElement, "ServiceTypeIdentifier"))
+                  && "http://uri.etsi.org/TrstSvc/TrustedList/Svcstatus/recognisedatnationallevel"
+                      .equals(getChildText(serviceInfoElement, "ServiceStatus")))
+          .map(serviceInfoElement -> getFirstDescendant(serviceInfoElement, "X509Certificate"))
+          .filter(certElement -> certElement != null)
+          .forEach(certElement -> saveCertificateAsPem(certElement.getTextContent().trim(),
               outputPath.toString()));
     } catch (Exception e) {
       log.error("Error parsing XML", e);
@@ -299,6 +288,38 @@ public class GovCertificateParser {
    */
   private static Element apply(Node node) {
     return (Element) node;
+  }
+
+  private static String getChildText(Element parent, String localName) {
+    for (Node child = parent.getFirstChild(); child != null; child = child.getNextSibling()) {
+      if (child.getNodeType() == Node.ELEMENT_NODE && hasLocalName(child, localName)) {
+        return child.getTextContent().trim();
+      }
+    }
+    return null;
+  }
+
+  private static Element getFirstDescendant(Element parent, String localName) {
+    NodeList descendants = parent.getElementsByTagName("*");
+    for (int i = 0; i < descendants.getLength(); i++) {
+      Node descendant = descendants.item(i);
+      if (hasLocalName(descendant, localName)) {
+        return (Element) descendant;
+      }
+    }
+    return null;
+  }
+
+  private static boolean hasLocalName(Node node, String expectedName) {
+    String localName = node.getLocalName();
+    if (localName == null) {
+      localName = node.getNodeName();
+      int prefixSeparator = localName.indexOf(':');
+      if (prefixSeparator >= 0) {
+        localName = localName.substring(prefixSeparator + 1);
+      }
+    }
+    return expectedName.equals(localName);
   }
 
   private final Logger log;
