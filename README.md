@@ -567,6 +567,54 @@ Measured local results (`200/200` HTTP `200 OK`, `8` parallel transfers, fresh T
 - Under session resumption, `X25519MLKEM768` and `X25519` perform within **`0.33 ms` at p50** (`6.46 ms` vs. `6.13 ms`, and `0.38 ms` on average), demonstrating that hybrid post-quantum key exchange with forward secrecy adds negligible overhead in real-world mTLS deployments.
 - Remember to remove temporary files when finished (`rm -f /tmp/client_cert.pem /tmp/client_key.pem /tmp/tls_sess.pem`).
 
+#### 4. Native Image Benchmark (GraalVM CE 25 on Fedora 45)
+
+The same benchmark suite was executed against the Quarkus native executable compiled with GraalVM CE 25.6.5.1+2.1 (build 25.0.5.1+2-jvmci-25.6-b29) on Fedora 45, confirming that X25519MLKEM768 works out-of-the-box in native mode as well (`./mvnw package -Dnative`).
+
+##### Multi-process xargs (200 requests, 8 workers, --no-sessionid)
+
+| Metric | X25519 (Classical) | X25519MLKEM768 (Hybrid PQC) |
+|----------|----------|----------|
+| Wall Time (200 full handshakes) | 1.077 s | 1.106 s |
+| Throughput | 185.72 req/s | 180.76 req/s |
+| TLS Handshake Latency (avg / p50 / p95 / max) | 16.25 / 16.36 / 25.51 / 34.28 ms | 17.54 / 17.77 / 25.49 / 28.57 ms |
+| Total Request Latency (avg / p50 / p95 / max) | 23.29 / 23.56 / 33.48 / 44.17 ms | 24.33 / 24.05 / 33.42 / 43.90 ms |
+
+##### Single-process curl -Z --parallel-max 8 (NO_RESUMPTION vs. WITH_RESUMPTION)
+
+| Mode & Group | Wall Time | Throughput | TLS Handshake (avg / p50 / p95 / max) | Total Request (avg / p50 / p95 / max) |
+|----------|----------|----------|----------|----------|
+| NO_RESUMPTION — X25519 | 0.588 s | 339.89 req/s | 11.94 / 11.55 / 19.04 / 24.08 ms | 20.46 / 20.32 / 29.40 / 39.80 ms |
+| NO_RESUMPTION — X25519MLKEM768 | 0.586 s | 341.51 req/s | 12.32 / 12.22 / 19.17 / 22.46 ms | 20.72 / 20.83 / 30.47 / 41.54 ms |
+| WITH_RESUMPTION — X25519 | 0.414 s | 482.71 req/s | 7.36 / 7.07 / 14.81 / 18.47 ms | 14.45 / 14.46 / 22.03 / 32.89 ms |
+| WITH_RESUMPTION — X25519MLKEM768 | 0.415 s | 482.37 req/s | 7.46 / 7.09 / 14.45 / 19.61 ms | 14.77 / 14.49 / 22.16 / 24.13 ms |
+
+##### Key Takeaways
+
+- **The practical cost of hybrid post-quantum key exchange is very small in a real mTLS deployment.** Across the measured native-image scenarios, X25519MLKEM768 adds approximately **0.3–1.4 ms** to TLS handshake latency compared to classical X25519. In practice, handshake cost is dominated by certificate chain validation, CertificateVerify operations, truststore processing, network stack overhead, and operating system scheduling variability.
+
+- **No meaningful throughput difference was observed between X25519 and X25519MLKEM768.** While small run-to-run differences appear in the measurements, the observed throughput and latency values remain close enough that both configurations can be considered operationally equivalent for this workload. The benchmark provides no evidence that hybrid post-quantum TLS introduces a significant scalability penalty.
+
+- **TLS 1.3 session resumption provides substantially greater benefits than any difference between classical and hybrid key exchange.** Enabling session resumption increased throughput from approximately **340 req/s to 483 req/s** (about **+42%**) while reducing median handshake latency from approximately **12 ms to 7 ms**. Eliminating repeated certificate exchange and signature verification has a far larger impact than the choice of key exchange algorithm.
+
+- **Native Image preserves TLS performance characteristics while maintaining full functionality.** The native executable successfully supports:
+  - Mutual TLS (mTLS)
+  - TLS Registry integration
+  - Dynamic truststore reload
+  - HTTP/2
+  - TLS 1.3
+  - X25519MLKEM768 hybrid post-quantum key exchange
+
+  without requiring application-level code changes or TLS-specific native-image configuration.
+
+- **Hybrid post-quantum TLS is operationally practical today.** For applications already using mTLS, the additional overhead introduced by X25519MLKEM768 is negligible compared to the overall TLS handshake cost and becomes almost invisible when combined with HTTP/2 connection reuse or TLS 1.3 session resumption.
+
+##### Conclusion
+
+The benchmark demonstrates that hybrid post-quantum TLS using X25519MLKEM768 can be enabled on Quarkus Native Image with minimal operational impact. In this workload, the dominant contributors to handshake latency are certificate processing and mTLS authentication rather than the ML-KEM-768 cryptographic operations themselves.
+
+For production deployments using HTTP/2, persistent connections, or TLS 1.3 session resumption, the remaining performance difference between classical TLS and hybrid post-quantum TLS becomes effectively negligible while providing protection against future "Harvest Now, Decrypt Later" attacks.
+
 ## Related Guides
 
 - Eclipse Vert.x ([guide](https://quarkus.io/guides/vertx)): Write reactive applications with the Vert.x API
