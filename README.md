@@ -138,6 +138,8 @@ To build this project successfully, you need the following requirements:
   Certificate generation and native builds require OpenSSL version `3.0.7` or newer. To verify the post-quantum hybrid key exchange (`X25519MLKEM768`) via `openssl s_client`, OpenSSL `3.5` or newer (tested with `OpenSSL 4.1.1`) is required.  
   You can check your version with:
 
+> Note: to build the native executable with `-Dnative` yuo need use the GraalVM distribution of Java 25, for example [GraalVM CE 25.5.5.0.3](https://www.graalvm.org/release-notes/25.5/)
+
   ```shell
   openssl version
   ```
@@ -224,6 +226,20 @@ If you want to build an _über-jar_, execute the following command:
 
 The application, packaged as an _über-jar_, is now runnable using `java -jar target/*-runner.jar`.
 
+## Packaging and running the application in a container
+
+You can also package the application in a container image using:
+
+```shell script
+./mvnw package -Dquarkus.container-image.build=true
+```
+
+After the build, you can run the container using:
+
+```shell script
+podman run --rm -p 8443:8443 localhost/amusarra/tls-mutual-auth:1.0.0-SNAPSHOT
+```
+
 ## Creating a native executable
 
 In this case, to create a native executable, with the support of SSL/TLS, you need read the [Using SSL With Native Executables](https://quarkus.io/guides/native-and-ssl) guide first and then you can create a native executable.
@@ -250,10 +266,10 @@ If you are curious and want to see the application running immediately, you can 
 
 ```shell
 # Pull the latest image from Docker Hub
-docker pull amusarra/quarkus-mtls-auth:latest
+podman pull amusarra/quarkus-mtls-auth:latest
 
 # Run the container
-docker run -p 8443:8443 amusarra/quarkus-mtls-auth:latest
+podman run -p 8443:8443 amusarra/quarkus-mtls-auth:latest
 ```
 
 You can also use Podman, which is a drop-in replacement for Docker. Just replace `docker` with `podman` in the commands above.

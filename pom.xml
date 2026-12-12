@@ -101,6 +101,10 @@
         </dependency>
         <dependency>
             <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-container-image-podman</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.quarkus</groupId>
             <artifactId>quarkus-junit</artifactId>
             <scope>test</scope>
         </dependency>
@@ -282,7 +286,7 @@
                     </execution>
                     <execution>
                         <id>download-tsl-it-to-prepare-quarkus-app</id>
-                        <phase>package</phase>
+                        <phase>prepare-package</phase>
                         <goals>
                             <goal>exec</goal>
                         </goals>
@@ -290,7 +294,7 @@
                             <executable>${project.basedir}/src/main/shell/certs-manager/download_tsl_it_certs.sh</executable>
                             <arguments>
                                 <argument>--output-path</argument>
-                                <argument>${project.build.directory}/quarkus-app/tsl-it</argument>
+                                <argument>${project.build.directory}/tsl-it</argument>
                             </arguments>
                         </configuration>
                     </execution>
