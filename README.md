@@ -377,6 +377,8 @@ For architectural context and practical guidance on migrating enterprise Java ap
 
 While switching to `X25519MLKEM768` requires no application code changes, hybrid post-quantum key exchange introduces larger `key_share` extensions during the TLS 1.3 handshake (`1,184 bytes` for the `ML-KEM-768` encapsulation key and `1,088 bytes` for the ciphertext, in addition to the 32-byte `X25519` key). Below are the commands and measured results comparing classical `X25519` against hybrid `X25519MLKEM768` on **Amazon Corretto 25** (`Corretto-25.0.5.1.2 (build 25.0.5.1+2-LTS)`), **Quarkus 4.0.2**, and **OpenSSL 4.1.1**.
 
+> **Benchmark environment:** All benchmarks below were run on my development machine, an **Apple M1 Max with 32 GB of memory**, running **macOS 27.2.1 (build 26B131)**. Results may vary on other hardware and operating systems.
+
 ### 1. Handshake Message Size (`ClientHello` / `ServerHello`)
 
 Ensure the application is running (for example `java -jar target/quarkus-app/quarkus-run.jar`) and the temporary client PEM files (`/tmp/client_cert.pem` and `/tmp/client_key.pem`) have been extracted as shown above. You can inspect the exact TLS 1.3 handshake message sizes with `openssl s_client -msg`:
