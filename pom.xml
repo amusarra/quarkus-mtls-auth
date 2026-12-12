@@ -7,7 +7,7 @@
 
     <properties>
         <compiler-plugin.version>3.13.0</compiler-plugin.version>
-        <maven.compiler.release>21</maven.compiler.release>
+        <maven.compiler.release>25</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <quarkus.platform.artifact-id>quarkus-bom</quarkus.platform.artifact-id>
@@ -98,6 +98,10 @@
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-tls-registry</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-container-image-podman</artifactId>
         </dependency>
         <dependency>
             <groupId>io.quarkus</groupId>
@@ -282,7 +286,7 @@
                     </execution>
                     <execution>
                         <id>download-tsl-it-to-prepare-quarkus-app</id>
-                        <phase>package</phase>
+                        <phase>prepare-package</phase>
                         <goals>
                             <goal>exec</goal>
                         </goals>
@@ -290,7 +294,7 @@
                             <executable>${project.basedir}/src/main/shell/certs-manager/download_tsl_it_certs.sh</executable>
                             <arguments>
                                 <argument>--output-path</argument>
-                                <argument>${project.build.directory}/quarkus-app/tsl-it</argument>
+                                <argument>${project.build.directory}/tsl-it</argument>
                             </arguments>
                         </configuration>
                     </execution>

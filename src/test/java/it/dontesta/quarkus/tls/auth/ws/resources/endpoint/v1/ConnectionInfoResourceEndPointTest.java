@@ -52,7 +52,7 @@ class ConnectionInfoResourceEndPointTest {
   @BeforeAll
   static void setup() throws Exception {
     String[] trustStorePath = ConfigProvider.getConfig()
-        .getValue("quarkus.tls.trust-store.pem.certs", String.class).split(",");
+        .getValue("quarkus.tls.https.trust-store.pem.certs", String.class).split(",");
 
     // Carica il trust store della CA in formato PEM
     CertificateFactory cf = CertificateFactory.getInstance("X.509");

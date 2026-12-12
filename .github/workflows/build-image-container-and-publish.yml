@@ -23,10 +23,10 @@ jobs:
         run: echo "REPO_NAME=$(echo ${{ github.repository }} | cut -d '/' -f 2)" >> $GITHUB_ENV
       - name: Echo ref name trigger
         run: echo ${{ github.ref_name }}
-      - name: Set up JDK 21
+      - name: Set up JDK 25
         uses: actions/setup-java@main
         with:
-          java-version: '21'
+          java-version: '25'
           distribution: 'corretto'
           cache: 'maven'
       - name: Cache Maven packages
