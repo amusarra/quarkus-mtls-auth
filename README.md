@@ -191,7 +191,7 @@ The path of the certificates can be changed in the `application.properties` file
 
 With the above configuration, the application will start with the default self-signed certificates without any issues. Below is an asciinema recording of the application running in dev mode.
 
-[![asciicast](https://asciinema.org/a/AXCFc2ugDJTISRU6SG86l5Ihg.svg)](https://asciinema.org/a/AXCFc2ugDJTISRU6SG86l5Ihg)
+[![asciicast](https://asciinema.org/a/HhhnDt7VkALVnzvA.svg)](https://asciinema.org/a/HhhnDt7VkALVnzvA)
 
 If you want to use your certificates, you need to change the configuration in the `application.properties` file and replace the certificates in the `src/main/resources/certs` directory.
 
@@ -269,7 +269,7 @@ If you are curious and want to see the application running immediately, you can 
 podman pull amusarra/quarkus-mtls-auth:latest
 
 # Run the container
-podman run -p 8443:8443 amusarra/quarkus-mtls-auth:latest
+podman run --rm -p 8443:8443 amusarra/quarkus-mtls-auth:latest
 ```
 
 You can also use Podman, which is a drop-in replacement for Docker. Just replace `docker` with `podman` in the commands above.
