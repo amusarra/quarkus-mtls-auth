@@ -330,6 +330,8 @@ For architectural context and practical guidance on migrating enterprise Java ap
    [X25519MLKEM768, x25519, secp256r1, secp384r1, secp521r1, x448, ffdhe2048, ffdhe3072, ffdhe4096, ffdhe6144, ffdhe8192]
    ```
 
+   This is the runtime's default list of enabled/supported named groups, in preference order; it does **not** identify the group negotiated by a particular TLS connection. Likewise, `RoutingContext.request().sslSession()` exposes the TLS session, but the public `SSLSession` API does not expose the selected key-exchange group. Use handshake-level diagnostics (for example, the `openssl s_client` output below) to verify the group actually negotiated.
+
 2. **Verify OpenSSL client support for `X25519MLKEM768` (OpenSSL >= 3.5):**
 
    ```shell
@@ -632,6 +634,44 @@ The same benchmark suite was executed against the Quarkus native executable comp
 The benchmark demonstrates that hybrid post-quantum TLS using X25519MLKEM768 can be enabled on Quarkus Native Image with minimal operational impact. In this workload, the dominant contributors to handshake latency are certificate processing and mTLS authentication rather than the ML-KEM-768 cryptographic operations themselves.
 
 For production deployments using HTTP/2, persistent connections, or TLS 1.3 session resumption, the remaining performance difference between classical TLS and hybrid post-quantum TLS becomes effectively negligible while providing protection against future "Harvest Now, Decrypt Later" attacks.
+
+## Load and Performance Testing with k6
+
+The repository includes k6 scenarios for the mTLS APIs described in the [advanced Postman and multiple-certificate guide](src/main/docs/markdown/article/guida_avanzata_mtls_postman_cli_ambienti_certificati_multipli.md). They exercise the standard client certificate, the multi-role certificate, and a certificate whose roles are denied by the API. Load scenarios compare TLS 1.3 handshakes with X25519MLKEM768 enabled and with the classical X25519 baseline.
+
+Install the latest [k6 release](https://grafana.com/docs/k6/latest/set-up/install-k6/) (the current release is k6 2.4.0) and OpenSSL. The runner requires k6 to be built with Go 1.24 or newer for X25519MLKEM768 support. Start the application in another terminal:
+
+```shell
+./mvnw quarkus:dev
+```
+
+Run the smoke scenarios, the load test, or the complete suite:
+
+```shell
+bash src/main/shell/performance-test/run-k6.sh smoke
+bash src/main/shell/performance-test/run-k6.sh load
+bash src/main/shell/performance-test/run-k6.sh all
+```
+
+### How the k6 script works
+
+`src/main/k6/mtls-scenarios.js` follows k6's JavaScript execution model. Its initialization code reads the scenario settings from environment variables, and `export const options` is a special k6 export that configures the test before virtual users run: it loads the client certificate and key, restricts TLS to version 1.3, and selects either a single smoke-test iteration or the configured load-test scenario, thresholds, and connection-reuse behavior. The exported default function is the work each virtual user performs: it sends an HTTP request with `k6/http`, then uses `check()` to verify the expected status and, where applicable, the API response. The `scenario`, `certificate`, and `key_exchange` request tags label k6 metrics for filtering and comparison; they do not themselves configure TLS. The Bash runner prepares the certificate files and sets the environment variables and Go TLS profile before launching k6.
+
+`all` runs the three certificate smoke tests followed by classical and hybrid load tests. Load tests default to 8 virtual users for 30 seconds and create a fresh connection per request; the p95 thresholds for HTTP latency and TLS handshaking default to 1000 ms. Results are saved under `target/k6-results/`. Adjust the workload and target with environment variables:
+
+```shell
+K6_BASE_URL=https://localhost:8443 \
+K6_VUS=8 K6_DURATION=30s K6_HTTP_P95_MS=1000 \
+bash src/main/shell/performance-test/run-k6.sh all
+```
+
+The runner converts the sample PKCS#12 certificates to temporary PEM files and removes them on exit. It reads their passwords from `src/test/resources/application.properties`; optional `K6_P12_PASSWORD_CLIENT_1`, `K6_P12_PASSWORD_CLIENT_2`, and `K6_P12_PASSWORD_CLIENT_3` variables override those values. The test CA is trusted by default; set `K6_CA_CERT` to use a different CA bundle. Passwords and private keys are not written to the k6 output.
+
+The `key_exchange` value in the JavaScript request's `tags` is only k6 metric metadata: it labels samples and does not configure or constrain TLS. The runner separately selects the client TLS behavior before starting k6 by setting Go's `GODEBUG` `tlsmlkem` option (`tlsmlkem=1` enables the hybrid group; `tlsmlkem=0` disables it). This controls which groups the client can offer, while the actual group is still negotiated with the server. Although Go's `crypto/tls` makes that negotiated group available as `ConnectionState.CurveID`, k6 2.4.0 does not expose it on the JavaScript `http.Response`; therefore these scenarios cannot assert the selected group from the response or the tag. Use a TLS client that reports negotiated groups, such as a suitable OpenSSL-backed `curl` or `openssl s_client`, to verify the live handshake.
+
+A sample terminal recording is available at [`asciinema/k6-mtls.cast`](asciinema/k6-mtls.cast) and can be replayed with `asciinema play asciinema/k6-mtls.cast`.
+
+[![asciicast](https://asciinema.org/a/uVVO0X7Hw9wjfoar.svg)](https://asciinema.org/a/uVVO0X7Hw9wjfoar)
 
 ## Related Guides
 
